@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPIM · Управленческая аналитика маркетплейсов</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark">E</div>
+        <div>
+          <h1 class="brand-title">EXPIM · Управленческая аналитика</h1>
+          <p class="brand-sub">Учёт партий FIFO, маржинальность Ozon и Wildberries, остатки</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="filter-group">
+          <label for="dateFrom">С</label>
+          <input type="date" id="dateFrom" />
+          <label for="dateTo">По</label>
+          <input type="date" id="dateTo" />
+          <button type="button" class="btn btn-secondary" id="btnAllPeriod">Весь период</button>
+          <button type="button" class="btn btn-secondary" id="btnTestWindow" title="Проверка FIFO при фильтрации периода">06.12–07.12</button>
+        </div>
+
+        <div class="action-group">
+          <span class="mode-badge" id="modeBadge">Определение режима...</span>
+          <button type="button" class="btn btn-ghost" id="btnReset">Сбросить данные</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" aria-label="Ключевые показатели">
+      <article class="kpi-card">
+        <div class="kpi-label">Выручка</div>
+        <div class="kpi-value" id="kpiRevenue">—</div>
+        <div class="kpi-meta" id="kpiSalesCount">Продаж: —</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Себестоимость (FIFO)</div>
+        <div class="kpi-value" id="kpiCogs">—</div>
+        <div class="kpi-meta">Списание партий с начала истории</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Расходы маркетплейсов</div>
+        <div class="kpi-value" id="kpiExpenses">—</div>
+        <div class="kpi-meta" id="kpiExpensesShare">Комиссия, логистика, реклама</div>
+      </article>
+
+      <article class="kpi-card kpi-card-profit">
+        <div class="kpi-label">Чистая прибыль</div>
+        <div class="kpi-value" id="kpiProfit">—</div>
+        <div class="kpi-meta" id="kpiMargin">Маржинальность: —</div>
+      </article>
+
+      <article class="kpi-card kpi-card-inv">
+        <div class="kpi-label">Деньги в товарных остатках</div>
+        <div class="kpi-value" id="kpiInventoryValue">—</div>
+        <div class="kpi-meta" id="kpiInventoryQty">На складе: —</div>
+      </article>
+    </section>
+
+    <!-- Analytics Breakdown: Products + Marketplaces -->
+    <section class="breakdown-grid">
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Экономика по товарам</h2>
+          <span class="panel-hint">Прибыль и деньги в остатках</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Товар</th>
+                <th class="num">Продано</th>
+                <th class="num">Выручка</th>
+                <th class="num">FIFO</th>
+                <th class="num">Расходы</th>
+                <th class="num">Прибыль</th>
+                <th class="num">Маржа</th>
+                <th class="num">Остаток</th>
+              </tr>
+            </thead>
+            <tbody id="productTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2>Площадки и структура расходов</h2>
+          <span class="panel-hint">Ozon vs Wildberries</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Площадка</th>
+                <th class="num">Шт.</th>
+                <th class="num">Выручка</th>
+                <th class="num">FIFO</th>
+                <th class="num">Расходы</th>
+                <th class="num">Прибыль</th>
+                <th class="num">Маржа</th>
+              </tr>
+            </thead>
+            <tbody id="mpTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="expense-bars" id="expenseBars"></div>
+      </article>
+    </section>
+
+    <!-- Operations + FIFO Detail Tabs -->
+    <section class="panel">
+      <div class="panel-header panel-header-tabs">
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="sales">Продажи и детализация FIFO</button>
+          <button type="button" class="tab" data-tab="purchases">Поступления и остатки партий</button>
+        </div>
+        <span class="panel-hint" id="tableSummaryHint">Хронологический расчёт партий</span>
+      </div>
+
+      <div id="tabSales" class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Площадка</th>
+              <th>Товар</th>
+              <th class="num">Кол-во</th>
+              <th class="num">Выручка</th>
+              <th>Списание FIFO по партиям</th>
+              <th class="num">Расходы МП</th>
+              <th class="num">Прибыль</th>
+            </tr>
+          </thead>
+          <tbody id="salesTableBody"></tbody>
+        </table>
+      </div>
+
+      <div id="tabPurchases" class="table-wrap hidden">
+        <table>
+          <thead>
+            <tr>
+              <th>Дата поступления</th>
+              <th>Товар</th>
+              <th class="num">Закуплено</th>
+              <th class="num">Цена закупки</th>
+              <th class="num">Сумма партии</th>
+              <th class="num">Остаток</th>
+              <th class="num">Деньги в остатке</th>
+            </tr>
+          </thead>
+          <tbody id="purchasesTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Action Forms: Add Purchase & Add Sale -->
+    <section class="forms-grid">
+      <article class="panel">
+        <div class="panel-header">
+          <h2>+ Добавить поступление</h2>
+          <span class="panel-hint">Создаёт новую партию для FIFO</span>
+        </div>
+        <form id="purchaseForm" class="op-form">
+          <div class="form-row">
+            <label>
+              Дата
+              <input type="date" name="purchase_date" required value="2026-12-08" />
+            </label>
+            <label>
+              Товар
+              <select name="product_id" id="purchaseProductSelect" required></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>
+              Количество (шт.)
+              <input type="number" name="quantity" min="1" step="1" required value="2" />
+            </label>
+            <label>
+              Цена закупки (₽)
+              <input type="number" name="unit_cost" min="0" step="1" required value="1100" />
+            </label>
+          </div>
+          <div class="form-footer">
+            <span class="form-msg" id="purchaseMsg"></span>
+            <button type="submit" class="btn btn-primary">Добавить поступление</button>
+          </div>
+        </form>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2>+ Добавить продажу</h2>
+          <span class="panel-hint">Списывает остатки по FIFO и пересчитывает прибыль</span>
+        </div>
+        <form id="saleForm" class="op-form">
+          <div class="form-row form-row-3">
+            <label>
+              Дата
+              <input type="date" name="sale_date" required value="2026-12-08" />
+            </label>
+            <label>
+              Площадка
+              <select name="marketplace" required>
+                <option value="Ozon">Ozon</option>
+                <option value="WB">WB</option>
+              </select>
+            </label>
+            <label>
+              Товар
+              <select name="product_id" id="saleProductSelect" required></select>
+            </label>
+          </div>
+          <div class="form-row form-row-5">
+            <label>
+              Кол-во
+              <input type="number" name="quantity" min="1" step="1" required value="1" />
+            </label>
+            <label>
+              Цена (₽)
+              <input type="number" name="unit_price" min="0" step="1" required value="1600" />
+            </label>
+            <label>
+              Комиссия (₽)
+              <input type="number" name="commission" min="0" step="1" required value="160" />
+            </label>
+            <label>
+              Логистика (₽)
+              <input type="number" name="logistics" min="0" step="1" required value="60" />
+            </label>
+            <label>
+              Реклама (₽)
+              <input type="number" name="ads" min="0" step="1" required value="80" />
+            </label>
+          </div>
+          <div class="form-footer">
+            <span class="form-msg" id="saleMsg"></span>
+            <button type="submit" class="btn btn-primary">Добавить продажу</button>
+          </div>
+        </form>
+      </article>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
