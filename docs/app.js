@@ -437,14 +437,6 @@
 
   async function init() {
     await detectBackend();
-    const badge = document.getElementById("modeBadge");
-    if (useBackend) {
-      badge.textContent = "SQLite API · Local";
-      badge.classList.remove("demo");
-    } else {
-      badge.textContent = "Live Demo · GitHub Pages";
-      badge.classList.add("demo");
-    }
 
     document.getElementById("dateFrom").addEventListener("change", refresh);
     document.getElementById("dateTo").addEventListener("change", refresh);

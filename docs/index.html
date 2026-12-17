@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EXPIM · Управленческая аналитика маркетплейсов</title>
+  <title>expim_test</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,11 +11,7 @@
     <!-- Top Header -->
     <header class="topbar">
       <div class="brand-group">
-        <div class="brand-mark">E</div>
-        <div>
-          <h1 class="brand-title">EXPIM · Управленческая аналитика</h1>
-          <p class="brand-sub">Учёт партий FIFO, маржинальность Ozon и Wildberries, остатки</p>
-        </div>
+        <h1 class="brand-title">expim_test</h1>
       </div>
 
       <div class="topbar-controls">
@@ -25,11 +21,10 @@
           <label for="dateTo">По</label>
           <input type="date" id="dateTo" />
           <button type="button" class="btn btn-secondary" id="btnAllPeriod">Весь период</button>
-          <button type="button" class="btn btn-secondary" id="btnTestWindow" title="Проверка FIFO при фильтрации периода">06.12–07.12</button>
+          <button type="button" class="btn btn-secondary" id="btnTestWindow">06.12–07.12</button>
         </div>
 
         <div class="action-group">
-          <span class="mode-badge" id="modeBadge">Определение режима...</span>
           <button type="button" class="btn btn-ghost" id="btnReset">Сбросить данные</button>
         </div>
       </div>
@@ -46,7 +41,6 @@
       <article class="kpi-card">
         <div class="kpi-label">Себестоимость (FIFO)</div>
         <div class="kpi-value" id="kpiCogs">—</div>
-        <div class="kpi-meta">Списание партий с начала истории</div>
       </article>
 
       <article class="kpi-card">
@@ -73,7 +67,6 @@
       <article class="panel">
         <div class="panel-header">
           <h2>Экономика по товарам</h2>
-          <span class="panel-hint">Прибыль и деньги в остатках</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -97,7 +90,6 @@
       <article class="panel">
         <div class="panel-header">
           <h2>Площадки и структура расходов</h2>
-          <span class="panel-hint">Ozon vs Wildberries</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -127,7 +119,6 @@
           <button type="button" class="tab active" data-tab="sales">Продажи и детализация FIFO</button>
           <button type="button" class="tab" data-tab="purchases">Поступления и остатки партий</button>
         </div>
-        <span class="panel-hint" id="tableSummaryHint">Хронологический расчёт партий</span>
       </div>
 
       <div id="tabSales" class="table-wrap">
@@ -171,7 +162,6 @@
       <article class="panel">
         <div class="panel-header">
           <h2>+ Добавить поступление</h2>
-          <span class="panel-hint">Создаёт новую партию для FIFO</span>
         </div>
         <form id="purchaseForm" class="op-form">
           <div class="form-row">
@@ -204,7 +194,6 @@
       <article class="panel">
         <div class="panel-header">
           <h2>+ Добавить продажу</h2>
-          <span class="panel-hint">Списывает остатки по FIFO и пересчитывает прибыль</span>
         </div>
         <form id="saleForm" class="op-form">
           <div class="form-row form-row-3">
