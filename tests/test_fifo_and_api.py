@@ -109,3 +109,14 @@ def test_overselling_returns_400_and_keeps_db_clean(client: TestClient) -> None:
     kpis = client.get("/api/analytics").json()["kpis"]
     assert kpis["revenue"] == 6900.0
     assert kpis["inventory_qty"] == 4
+
+
+def test_idempotent_mock_marketplace_sync(client: TestClient) -> None:
+    res = client.post("/api/sync-mocks")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["imported"] == 0
+    assert body["skipped_duplicates"] == 3
+    kpis = client.get("/api/analytics").json()["kpis"]
+    assert kpis["revenue"] == 6900.0
+    assert kpis["net_profit"] == 1610.0

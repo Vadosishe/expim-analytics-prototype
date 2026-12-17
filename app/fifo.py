@@ -1,4 +1,4 @@
-"""Deterministic FIFO cost allocation engine."""
+"""Deterministic FIFO cost allocation engine (integer kopeks internally)."""
 
 from __future__ import annotations
 
@@ -17,7 +17,17 @@ class BatchAllocation:
     batch_id: int
     purchase_date: str
     quantity: int
-    unit_cost: float
+    unit_cost_kopeks: int
+
+
+def to_kopeks(rubles: float | int) -> int:
+    """Convert ruble amount to integer kopeks without float drift."""
+    return int(round(float(rubles) * 100))
+
+
+def to_rubles(kopeks: int) -> float:
+    """Convert integer kopeks to rounded rubles at API boundary."""
+    return round(kopeks / 100.0, 2)
 
 
 def compute_fifo_allocations(
@@ -37,7 +47,7 @@ def compute_fifo_allocations(
                 "id": int(b["id"]),
                 "purchase_date": str(b["purchase_date"]),
                 "remaining": int(b["quantity"]),
-                "unit_cost": float(b["unit_cost"]),
+                "unit_cost_kopeks": int(b["unit_cost_kopeks"]),
             }
         )
 
@@ -73,7 +83,7 @@ def compute_fifo_allocations(
                     batch_id=b["id"],
                     purchase_date=b["purchase_date"],
                     quantity=take,
-                    unit_cost=b["unit_cost"],
+                    unit_cost_kopeks=b["unit_cost_kopeks"],
                 )
             )
 

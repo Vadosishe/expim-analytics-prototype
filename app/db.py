@@ -1,16 +1,21 @@
-"""SQLite storage, seed dataset, FIFO rebuild, and analytics queries."""
+"""SQLite storage (integer kopeks), mock marketplace sync, FIFO rebuild, and analytics."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any
 
-from app.fifo import InsufficientStockError, compute_fifo_allocations
+from app.fifo import InsufficientStockError, compute_fifo_allocations, to_kopeks, to_rubles
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = ROOT_DIR / "expim.db"
 ANALYTICS_SQL_PATH = ROOT_DIR / "sql" / "analytics_report.sql"
+MOCK_FILES = (
+    ROOT_DIR / "data" / "mock_ozon.json",
+    ROOT_DIR / "data" / "mock_wb.json",
+)
 
 SQLITE_DDL = """
 PRAGMA foreign_keys = ON;
@@ -34,7 +39,7 @@ CREATE TABLE IF NOT EXISTS purchase_batches (
     product_id INTEGER NOT NULL REFERENCES products(id),
     purchase_date TEXT NOT NULL,
     quantity INTEGER NOT NULL CHECK (quantity > 0),
-    unit_cost REAL NOT NULL CHECK (unit_cost >= 0)
+    unit_cost_kopeks INTEGER NOT NULL CHECK (unit_cost_kopeks >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS idx_purchase_batches_fifo
@@ -42,11 +47,12 @@ CREATE INDEX IF NOT EXISTS idx_purchase_batches_fifo
 
 CREATE TABLE IF NOT EXISTS sales (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    external_operation_id TEXT UNIQUE,
     sale_date TEXT NOT NULL,
     marketplace TEXT NOT NULL CHECK (marketplace IN ('Ozon', 'WB')),
     product_id INTEGER NOT NULL REFERENCES products(id),
     quantity INTEGER NOT NULL CHECK (quantity > 0),
-    unit_price REAL NOT NULL CHECK (unit_price >= 0)
+    unit_price_kopeks INTEGER NOT NULL CHECK (unit_price_kopeks >= 0)
 );
 
 CREATE INDEX IF NOT EXISTS idx_sales_period
@@ -55,9 +61,9 @@ CREATE INDEX IF NOT EXISTS idx_sales_period
 CREATE TABLE IF NOT EXISTS sale_expenses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sale_id INTEGER NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,
-    commission REAL NOT NULL DEFAULT 0,
-    logistics REAL NOT NULL DEFAULT 0,
-    ads REAL NOT NULL DEFAULT 0
+    commission_kopeks INTEGER NOT NULL DEFAULT 0,
+    logistics_kopeks INTEGER NOT NULL DEFAULT 0,
+    ads_kopeks INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS fifo_allocations (
@@ -65,7 +71,7 @@ CREATE TABLE IF NOT EXISTS fifo_allocations (
     sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
     batch_id INTEGER NOT NULL REFERENCES purchase_batches(id),
     quantity INTEGER NOT NULL CHECK (quantity > 0),
-    unit_cost REAL NOT NULL CHECK (unit_cost >= 0)
+    unit_cost_kopeks INTEGER NOT NULL CHECK (unit_cost_kopeks >= 0)
 );
 """
 
@@ -75,6 +81,71 @@ def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
+
+
+def sync_marketplace_mocks_conn(conn: sqlite3.Connection) -> dict[str, int]:
+    """Idempotently import operations from mock_ozon.json and mock_wb.json using SKU mapping."""
+    imported = 0
+    skipped = 0
+
+    for mock_path in MOCK_FILES:
+        if not mock_path.exists():
+            continue
+        payload = json.loads(mock_path.read_text(encoding="utf-8"))
+        marketplace = payload["marketplace"]
+        for op in payload.get("operations", []):
+            ext_op_id = op["external_operation_id"]
+            sku_row = conn.execute(
+                "SELECT product_id FROM marketplace_sku_map WHERE marketplace = ? AND external_sku = ?",
+                (marketplace, op["external_sku"]),
+            ).fetchone()
+            if not sku_row:
+                raise ValueError(f"Не найден SKU {op['external_sku']} для площадки {marketplace}")
+
+            cur = conn.execute(
+                """
+                INSERT INTO sales (
+                    external_operation_id, sale_date, marketplace, product_id, quantity, unit_price_kopeks
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(external_operation_id) DO NOTHING
+                """,
+                (
+                    ext_op_id,
+                    op["operation_date"],
+                    marketplace,
+                    int(sku_row["product_id"]),
+                    int(op["quantity"]),
+                    to_kopeks(op["unit_price"]),
+                ),
+            )
+            if cur.rowcount == 0:
+                skipped += 1
+                continue
+
+            sale_id = int(cur.lastrowid)
+            exp = op.get("expenses", {})
+            conn.execute(
+                """
+                INSERT INTO sale_expenses (sale_id, commission_kopeks, logistics_kopeks, ads_kopeks)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    sale_id,
+                    to_kopeks(exp.get("commission", 0)),
+                    to_kopeks(exp.get("logistics", 0)),
+                    to_kopeks(exp.get("ads", 0)),
+                ),
+            )
+            imported += 1
+
+    if imported > 0:
+        rebuild_fifo(conn)
+    return {"imported": imported, "skipped_duplicates": skipped}
+
+
+def sync_marketplace_mocks(db_path: Path = DEFAULT_DB_PATH) -> dict[str, int]:
+    with get_connection(db_path) as conn:
+        return sync_marketplace_mocks_conn(conn)
 
 
 def init_and_seed(db_path: Path = DEFAULT_DB_PATH, force_reset: bool = False) -> None:
@@ -110,28 +181,14 @@ def init_and_seed(db_path: Path = DEFAULT_DB_PATH, force_reset: bool = False) ->
         )
         conn.execute(
             """
-            INSERT INTO purchase_batches (product_id, purchase_date, quantity, unit_cost) VALUES
-            (1, '2026-12-01', 1, 800),
-            (1, '2026-12-03', 3, 1000),
-            (2, '2026-12-04', 5, 600)
-            """
+            INSERT INTO purchase_batches (product_id, purchase_date, quantity, unit_cost_kopeks) VALUES
+            (1, '2026-12-01', 1, ?),
+            (1, '2026-12-03', 3, ?),
+            (2, '2026-12-04', 5, ?)
+            """,
+            (to_kopeks(800), to_kopeks(1000), to_kopeks(600)),
         )
-        conn.execute(
-            """
-            INSERT INTO sales (sale_date, marketplace, product_id, quantity, unit_price) VALUES
-            ('2026-12-05', 'Ozon', 1, 2, 1500),
-            ('2026-12-06', 'WB',   1, 1, 1500),
-            ('2026-12-07', 'Ozon', 2, 2, 1200)
-            """
-        )
-        conn.execute(
-            """
-            INSERT INTO sale_expenses (sale_id, commission, logistics, ads) VALUES
-            (1, 300, 100, 150),
-            (2, 150,  50, 100),
-            (3, 240, 120,  80)
-            """
-        )
+        sync_marketplace_mocks_conn(conn)
         rebuild_fifo(conn)
 
 
@@ -139,20 +196,20 @@ def rebuild_fifo(conn: sqlite3.Connection) -> dict[int, int]:
     batches = [
         dict(r)
         for r in conn.execute(
-            "SELECT id, product_id, purchase_date, quantity, unit_cost FROM purchase_batches"
+            "SELECT id, product_id, purchase_date, quantity, unit_cost_kopeks FROM purchase_batches"
         ).fetchall()
     ]
     sales = [
         dict(r)
         for r in conn.execute(
-            "SELECT id, sale_date, marketplace, product_id, quantity, unit_price FROM sales"
+            "SELECT id, sale_date, marketplace, product_id, quantity, unit_price_kopeks FROM sales"
         ).fetchall()
     ]
     allocations, remaining_by_batch = compute_fifo_allocations(batches, sales)
     conn.execute("DELETE FROM fifo_allocations")
     conn.executemany(
-        "INSERT INTO fifo_allocations (sale_id, batch_id, quantity, unit_cost) VALUES (?, ?, ?, ?)",
-        [(a.sale_id, a.batch_id, a.quantity, a.unit_cost) for a in allocations],
+        "INSERT INTO fifo_allocations (sale_id, batch_id, quantity, unit_cost_kopeks) VALUES (?, ?, ?, ?)",
+        [(a.sale_id, a.batch_id, a.quantity, a.unit_cost_kopeks) for a in allocations],
     )
     return remaining_by_batch
 
@@ -169,8 +226,8 @@ def add_purchase(
         if not prod:
             raise ValueError(f"Товар #{product_id} не найден")
         cur = conn.execute(
-            "INSERT INTO purchase_batches (product_id, purchase_date, quantity, unit_cost) VALUES (?, ?, ?, ?)",
-            (product_id, purchase_date, quantity, unit_cost),
+            "INSERT INTO purchase_batches (product_id, purchase_date, quantity, unit_cost_kopeks) VALUES (?, ?, ?, ?)",
+            (product_id, purchase_date, quantity, to_kopeks(unit_cost)),
         )
         rebuild_fifo(conn)
         return int(cur.lastrowid)
@@ -192,13 +249,13 @@ def add_sale(
         if not prod:
             raise ValueError(f"Товар #{product_id} не найден")
         cur = conn.execute(
-            "INSERT INTO sales (sale_date, marketplace, product_id, quantity, unit_price) VALUES (?, ?, ?, ?, ?)",
-            (sale_date, marketplace, product_id, quantity, unit_price),
+            "INSERT INTO sales (sale_date, marketplace, product_id, quantity, unit_price_kopeks) VALUES (?, ?, ?, ?, ?)",
+            (sale_date, marketplace, product_id, quantity, to_kopeks(unit_price)),
         )
         sale_id = int(cur.lastrowid)
         conn.execute(
-            "INSERT INTO sale_expenses (sale_id, commission, logistics, ads) VALUES (?, ?, ?, ?)",
-            (sale_id, commission, logistics, ads),
+            "INSERT INTO sale_expenses (sale_id, commission_kopeks, logistics_kopeks, ads_kopeks) VALUES (?, ?, ?, ?)",
+            (sale_id, to_kopeks(commission), to_kopeks(logistics), to_kopeks(ads)),
         )
         try:
             rebuild_fifo(conn)
@@ -224,7 +281,7 @@ def get_analytics(
             for r in conn.execute(
                 """
                 SELECT pb.id, pb.product_id, p.name AS product_name, pb.purchase_date,
-                       pb.quantity, pb.unit_cost
+                       pb.quantity, pb.unit_cost_kopeks
                 FROM purchase_batches AS pb
                 JOIN products AS p ON p.id = pb.product_id
                 ORDER BY pb.purchase_date ASC, pb.id ASC
@@ -234,7 +291,7 @@ def get_analytics(
         all_sales = [
             dict(r)
             for r in conn.execute(
-                "SELECT id, sale_date, marketplace, product_id, quantity, unit_price FROM sales"
+                "SELECT id, sale_date, marketplace, product_id, quantity, unit_price_kopeks FROM sales"
             ).fetchall()
         ]
         _, remaining_by_batch = compute_fifo_allocations(batches, all_sales)
@@ -248,7 +305,7 @@ def get_analytics(
 
         alloc_rows = conn.execute(
             """
-            SELECT fa.sale_id, fa.batch_id, pb.purchase_date, fa.quantity, fa.unit_cost
+            SELECT fa.sale_id, fa.batch_id, pb.purchase_date, fa.quantity, fa.unit_cost_kopeks
             FROM fifo_allocations AS fa
             JOIN purchase_batches AS pb ON pb.id = fa.batch_id
             ORDER BY pb.purchase_date ASC, fa.id ASC
@@ -258,38 +315,38 @@ def get_analytics(
         alloc_by_sale: dict[int, list[dict[str, Any]]] = {}
         for ar in alloc_rows:
             sid = int(ar["sale_id"])
+            qty = int(ar["quantity"])
+            unit_kop = int(ar["unit_cost_kopeks"])
             alloc_by_sale.setdefault(sid, []).append(
                 {
                     "batch_id": int(ar["batch_id"]),
                     "purchase_date": ar["purchase_date"],
-                    "quantity": int(ar["quantity"]),
-                    "unit_cost": float(ar["unit_cost"]),
-                    "subtotal": round(int(ar["quantity"]) * float(ar["unit_cost"]), 2),
+                    "quantity": qty,
+                    "unit_cost": to_rubles(unit_kop),
+                    "subtotal": to_rubles(qty * unit_kop),
                 }
             )
 
         for sr in sales_rows:
             sr["allocations"] = alloc_by_sale.get(int(sr["sale_id"]), [])
 
-        # Inventory snapshot (remaining quantities after all historical sales)
         inventory_by_product: dict[int, dict[str, Any]] = {
             p["id"]: {
                 "product_id": p["id"],
                 "product_name": p["name"],
                 "remaining_qty": 0,
-                "remaining_value": 0.0,
+                "remaining_value_kopeks": 0,
             }
             for p in products
         }
         enriched_batches: list[dict[str, Any]] = []
         for b in batches:
             rem = remaining_by_batch.get(int(b["id"]), 0)
-            rem_val = round(rem * float(b["unit_cost"]), 2)
+            unit_kop = int(b["unit_cost_kopeks"])
+            rem_val_kop = rem * unit_kop
             pid = int(b["product_id"])
             inventory_by_product[pid]["remaining_qty"] += rem
-            inventory_by_product[pid]["remaining_value"] = round(
-                inventory_by_product[pid]["remaining_value"] + rem_val, 2
-            )
+            inventory_by_product[pid]["remaining_value_kopeks"] += rem_val_kop
             enriched_batches.append(
                 {
                     "id": int(b["id"]),
@@ -298,13 +355,12 @@ def get_analytics(
                     "purchase_date": b["purchase_date"],
                     "quantity": int(b["quantity"]),
                     "remaining_qty": rem,
-                    "unit_cost": float(b["unit_cost"]),
-                    "total_cost": round(int(b["quantity"]) * float(b["unit_cost"]), 2),
-                    "remaining_value": rem_val,
+                    "unit_cost": to_rubles(unit_kop),
+                    "total_cost": to_rubles(int(b["quantity"]) * unit_kop),
+                    "remaining_value": to_rubles(rem_val_kop),
                 }
             )
 
-        # KPI totals for filtered period
         revenue = round(sum(float(r["revenue"]) for r in sales_rows), 2)
         cogs = round(sum(float(r["fifo_cogs"]) for r in sales_rows), 2)
         commission = round(sum(float(r["commission"]) for r in sales_rows), 2)
@@ -314,9 +370,8 @@ def get_analytics(
         net_profit = round(revenue - cogs - expenses, 2)
         margin_pct = round((net_profit / revenue) * 100, 2) if revenue > 0 else 0.0
         inv_qty = sum(v["remaining_qty"] for v in inventory_by_product.values())
-        inv_val = round(sum(v["remaining_value"] for v in inventory_by_product.values()), 2)
+        inv_val = to_rubles(sum(v["remaining_value_kopeks"] for v in inventory_by_product.values()))
 
-        # Breakdown by product
         by_product_map: dict[int, dict[str, Any]] = {
             p["id"]: {
                 "product_id": p["id"],
@@ -328,7 +383,7 @@ def get_analytics(
                 "net_profit": 0.0,
                 "margin_pct": 0.0,
                 "remaining_qty": inventory_by_product[p["id"]]["remaining_qty"],
-                "remaining_value": inventory_by_product[p["id"]]["remaining_value"],
+                "remaining_value": to_rubles(inventory_by_product[p["id"]]["remaining_value_kopeks"]),
             }
             for p in products
         }
@@ -346,7 +401,6 @@ def get_analytics(
                 else 0.0
             )
 
-        # Breakdown by marketplace
         by_mp_map: dict[str, dict[str, Any]] = {
             mp: {
                 "marketplace": mp,

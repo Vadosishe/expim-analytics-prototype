@@ -1,0 +1,29 @@
+{
+  "marketplace": "Ozon",
+  "operations": [
+    {
+      "external_operation_id": "ozon_op_001",
+      "operation_date": "2026-12-05",
+      "external_sku": "OZON-1001",
+      "quantity": 2,
+      "unit_price": 1500,
+      "expenses": {
+        "commission": 300,
+        "logistics": 100,
+        "ads": 150
+      }
+    },
+    {
+      "external_operation_id": "ozon_op_002",
+      "operation_date": "2026-12-07",
+      "external_sku": "OZON-1002",
+      "quantity": 2,
+      "unit_price": 1200,
+      "expenses": {
+        "commission": 240,
+        "logistics": 120,
+        "ads": 80
+      }
+    }
+  ]
+}

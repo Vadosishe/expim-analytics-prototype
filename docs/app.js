@@ -396,7 +396,12 @@
                     <span class="fifo-formula">${parts}</span>
                   </div>
                 </td>
-                <td class="num" title="Комиссия ${s.commission} + Логистика ${s.logistics} + Реклама ${s.ads}">${fmtMoney(s.total_expenses)}</td>
+                <td class="num">
+                  <div class="fifo-detail">
+                    <span><strong>${fmtMoney(s.total_expenses)}</strong></span>
+                    <span class="fifo-formula">Ком. ${s.commission} · Лог. ${s.logistics} · Рек. ${s.ads}</span>
+                  </div>
+                </td>
                 <td class="num ${s.net_profit >= 0 ? "profit-pos" : "profit-neg"}">${fmtMoney(s.net_profit)}</td>
               </tr>`;
             })
@@ -435,6 +440,14 @@
     }
   }
 
+  function switchTab(target) {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.toggle("active", t.dataset.tab === target);
+    });
+    document.getElementById("tabSales").classList.toggle("hidden", target !== "sales");
+    document.getElementById("tabPurchases").classList.toggle("hidden", target !== "purchases");
+  }
+
   async function init() {
     await detectBackend();
 
@@ -461,12 +474,14 @@
     });
 
     document.querySelectorAll(".tab").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.tab;
-        document.getElementById("tabSales").classList.toggle("hidden", target !== "sales");
-        document.getElementById("tabPurchases").classList.toggle("hidden", target !== "purchases");
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll(".kpi-clickable").forEach((card) => {
+      card.addEventListener("click", () => {
+        switchTab(card.dataset.targetTab);
+        const panel = document.getElementById("operationsPanel");
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
 

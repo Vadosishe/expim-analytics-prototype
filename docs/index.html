@@ -21,7 +21,7 @@
           <label for="dateTo">По</label>
           <input type="date" id="dateTo" />
           <button type="button" class="btn btn-secondary" id="btnAllPeriod">Весь период</button>
-          <button type="button" class="btn btn-secondary" id="btnTestWindow">06.12–07.12</button>
+          <button type="button" class="btn btn-secondary" id="btnTestWindow">Пример периода</button>
         </div>
 
         <div class="action-group">
@@ -32,30 +32,30 @@
 
     <!-- KPI Cards -->
     <section class="kpi-grid" aria-label="Ключевые показатели">
-      <article class="kpi-card">
+      <article class="kpi-card kpi-clickable" data-target-tab="sales">
         <div class="kpi-label">Выручка</div>
         <div class="kpi-value" id="kpiRevenue">—</div>
         <div class="kpi-meta" id="kpiSalesCount">Продаж: —</div>
       </article>
 
-      <article class="kpi-card">
+      <article class="kpi-card kpi-clickable" data-target-tab="sales">
         <div class="kpi-label">Себестоимость (FIFO)</div>
         <div class="kpi-value" id="kpiCogs">—</div>
       </article>
 
-      <article class="kpi-card">
+      <article class="kpi-card kpi-clickable" data-target-tab="sales">
         <div class="kpi-label">Расходы маркетплейсов</div>
         <div class="kpi-value" id="kpiExpenses">—</div>
         <div class="kpi-meta" id="kpiExpensesShare">Комиссия, логистика, реклама</div>
       </article>
 
-      <article class="kpi-card kpi-card-profit">
+      <article class="kpi-card kpi-card-profit kpi-clickable" data-target-tab="sales">
         <div class="kpi-label">Чистая прибыль</div>
         <div class="kpi-value" id="kpiProfit">—</div>
         <div class="kpi-meta" id="kpiMargin">Маржинальность: —</div>
       </article>
 
-      <article class="kpi-card kpi-card-inv">
+      <article class="kpi-card kpi-card-inv kpi-clickable" data-target-tab="purchases">
         <div class="kpi-label">Деньги в товарных остатках</div>
         <div class="kpi-value" id="kpiInventoryValue">—</div>
         <div class="kpi-meta" id="kpiInventoryQty">На складе: —</div>
@@ -113,7 +113,7 @@
     </section>
 
     <!-- Operations + FIFO Detail Tabs -->
-    <section class="panel">
+    <section class="panel" id="operationsPanel">
       <div class="panel-header panel-header-tabs">
         <div class="tabs">
           <button type="button" class="tab active" data-tab="sales">Продажи и детализация FIFO</button>

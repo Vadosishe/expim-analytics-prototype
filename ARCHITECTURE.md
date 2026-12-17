@@ -51,8 +51,10 @@ erDiagram
     products ||--o{ purchase_batches : "партии закупки"
     products ||--o{ sales : "продажи"
     sales ||--o| sale_expenses : "расходы МП"
+    sales ||--o{ returns : "возвраты"
     sales ||--o{ fifo_allocations : "списания"
     purchase_batches ||--o{ fifo_allocations : "источник партии"
+    purchase_batches ||--o{ returns : "возврат в остатки"
 
     products {
         bigint id PK
@@ -96,6 +98,15 @@ erDiagram
         int quantity
         numeric unit_cost
     }
+    returns {
+        bigint id PK
+        bigint sale_id FK
+        date return_date
+        int quantity
+        numeric return_logistics_cost
+        text condition
+        bigint restocked_batch_id FK
+    }
 ```
 
 ---
@@ -115,7 +126,7 @@ erDiagram
 ### 3.3. Связь поступлений, продаж, возвратов и расходов
 - **Поступления и продажи** связываются через `fifo_allocations` (многие-ко-многим с хронологическим списанием).
 - **Расходы маркетплейсов** (`commission`, `logistics`, `ads`, `other_fees`) привязываются к конкретной операции продажи (`sale_expenses.sale_id`), а не «размазываются» по товару. За счёт этого не возникает дублирования расходов при джойнах.
-- **Возвраты** фиксируются отдельным статусом/типом операции, откатывают или корректируют аллокацию (возвращая годный товар в остаток или списывая в брак), а обратная логистика ложится в расходы.
+- **Возвраты** вынесены в отдельную таблицу `returns` (`sale_id`, `return_date`, `quantity`, `return_logistics_cost`, `condition`, `restocked_batch_id`). Если товар вернулся годным (`resellable`), создаётся или пополняется партия возврата с исходной себестоимостью для последующего FIFO-списания; если товар бракованный (`defective`), стоимость списывается в убыток, а обратная логистика фиксируется в расходах.
 
 ### 3.4. Интеграция с API Ozon и Wildberries и обновления задним числом
 - Входящие данные сначала сохраняются в `raw_marketplace_events` с ключом идемпотентности `(marketplace, external_operation_id)` и `payload_hash` (SHA-256 от полезной нагрузки).

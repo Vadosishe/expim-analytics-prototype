@@ -1,0 +1,17 @@
+{
+  "marketplace": "WB",
+  "operations": [
+    {
+      "external_operation_id": "wb_op_001",
+      "operation_date": "2026-12-06",
+      "external_sku": "WB-8801",
+      "quantity": 1,
+      "unit_price": 1500,
+      "expenses": {
+        "commission": 150,
+        "logistics": 50,
+        "ads": 100
+      }
+    }
+  ]
+}

@@ -10,7 +10,14 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app.db import DEFAULT_DB_PATH, add_purchase, add_sale, get_analytics, init_and_seed
+from app.db import (
+    DEFAULT_DB_PATH,
+    add_purchase,
+    add_sale,
+    get_analytics,
+    init_and_seed,
+    sync_marketplace_mocks,
+)
 from app.fifo import InsufficientStockError
 
 DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
@@ -90,6 +97,10 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> FastAPI:
     def reset_demo() -> dict[str, str]:
         init_and_seed(application.state.db_path, force_reset=True)
         return {"status": "reset"}
+
+    @application.post("/api/sync-mocks")
+    def sync_mocks() -> dict[str, int]:
+        return sync_marketplace_mocks(application.state.db_path)
 
     if DOCS_DIR.exists():
         application.mount("/", StaticFiles(directory=str(DOCS_DIR), html=True), name="static")

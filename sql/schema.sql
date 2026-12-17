@@ -69,6 +69,19 @@ CREATE TABLE fifo_allocations (
 CREATE INDEX idx_fifo_allocations_sale ON fifo_allocations (sale_id);
 CREATE INDEX idx_fifo_allocations_batch ON fifo_allocations (batch_id);
 
+CREATE TABLE returns (
+    id                      BIGSERIAL PRIMARY KEY,
+    sale_id                 BIGINT NOT NULL REFERENCES sales(id),
+    return_date             DATE NOT NULL,
+    quantity                INTEGER NOT NULL CHECK (quantity > 0),
+    return_logistics_cost   NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    condition               TEXT NOT NULL CHECK (condition IN ('resellable', 'defective')),
+    restocked_batch_id      BIGINT REFERENCES purchase_batches(id),
+    created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_returns_sale ON returns (sale_id);
+
 -- Staging & sync observability for Task 3 (API integrations + backdated updates)
 CREATE TABLE raw_marketplace_events (
     id                      BIGSERIAL PRIMARY KEY,
